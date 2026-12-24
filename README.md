@@ -4,16 +4,17 @@ Juego web 2D multijugador persistente estilo *Property Empire (Roblox)* construi
 
 ## Características principales
 
-- **Mapa 2D 60×60 (3,600 parcelas)** divididas en manzanas de 3×3 casas con calles, líneas viales, autos ambientales, minimapa interactivo y **frustum culling + LOD** para mantener 60 FPS en PC y celular.
+- **Mapa 2D 200×200 (40,000 parcelas)** dividido en manzanas de 4×4 casas con calles, minimapa interactivo, carga por viewport y **frustum culling + LOD**.
 - **Autenticación simple sin email real**: registro e inicio de sesión solo con **Usuario y Contraseña** (usa internamente `usuario@juego.local` y una Edge Function `auth-register` para confirmar instantáneamente la cuenta).
-- **Economía dinámica por distancia al centro `(30, 30)`**:
-  - Fórmula exacta: `$500 × 1.15^(30 - anillo)`, aumentando **15% por cada anillo** hacia el centro (`$500` en las afueras → `$33,106` en el centro).
+- **Economía dinámica por distancia al centro `(100, 100)`**:
+  - Fórmula exacta: `$500 × 1.15^min(filas,90) × 1.40^max(filas-90,0)`, con 15% por fila general y 40% en las últimas 10 filas VIP.
   - Saldo inicial de **$1,000** para comprar tu primera propiedad.
 - **Mejoras Nivel 1 al 5**: Casa Básica → Renovada → Moderna (con piscina) → Mansión (con fuente) → Residencia de Lujo (con helipuerto y corona dorada).
-- **Inquilinos Bots y ganancias offline**: pon tu casa en alquiler para generar candidatos bots según el nivel de la casa. Los alquileres acumulados se calculan en el servidor usando timestamps de Supabase (hasta 24 h offline).
+- **Inquilinos Bots y ganancias offline**: renta mostrada por segundo, acreditada por el servidor con tiempo exacto (hasta 24 h offline). El 30% amortiza automáticamente un préstamo activo.
+- **Banco y préstamos**: un préstamo activo por jugador, interés fijo del 15%, límite basado en el 50% del valor de propiedades (mínimo $1,000) y pagos manuales o automáticos.
 - **Mercado entre jugadores en tiempo real**: envía ofertas de compra por casas ajenas con validación de saldo; el propietario recibe alertas en vivo y puede aceptar o rechazar (transferencia atómica de casa y dinero).
 - **Ranking Global Top 10**: patrimonio neto (saldo + valor mejorado de propiedades) y cantidad de casas en vivo.
-- **Seguridad en base de datos**: RLS habilitado en todas las tablas (`profiles`, `houses`, `tenants`, `offers`). Todas las operaciones económicas pasan por funciones PL/pgSQL atómicas (`FOR UPDATE`) para evitar doble compra o trampa desde el cliente.
+- **Seguridad en base de datos**: RLS habilitado en las tablas de juego. Las operaciones económicas pasan por funciones PL/pgSQL atómicas (`FOR UPDATE`).
 
 ## Variables de entorno
 
@@ -36,5 +37,6 @@ npm run dev
 - `src/components/LeaderboardModal.jsx` — Top 10 global en tiempo real.
 - `src/components/OffersModal.jsx` — Ofertas recibidas/enviadas.
 - `src/components/AuthScreen.jsx` — Login/Registro solo usuario y contraseña.
-- `supabase/migrations/` — Esquema completo, funciones RPC, RLS y semilla de 3,600 parcelas.
+- `supabase/migrations/` — Esquema inicial y semilla base; el proyecto conectado también tiene aplicada la expansión 200×200, alquiler por segundo y RPC de préstamos.
 - `supabase/functions/auth-register/index.ts` — Registro instantáneo sin confirmación por email.
+

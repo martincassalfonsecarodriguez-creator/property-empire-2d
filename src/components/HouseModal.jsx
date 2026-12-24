@@ -128,8 +128,9 @@ export default function HouseModal({
       if (error) throw error;
       setActiveTenant(data.tenant);
       setCandidates([]);
-      notify(`¡${tenant.name} ahora alquila tu casa por ${formatMoney(tenant.monthly_offer)}/min!`, 'success');
-      spawnFloat?.(coords.x, coords.y, `+${formatMoney(tenant.monthly_offer)}/min`, '#34d399');
+      const rentPerSecond = Number(data.house?.rent_per_sec || Number(tenant.monthly_offer) / 60);
+      notify(`¡${tenant.name} ahora alquila tu casa por ${formatMoney(rentPerSecond, true)}/seg!`, 'success');
+      spawnFloat?.(coords.x, coords.y, `+${formatMoney(rentPerSecond, true)}/seg`, '#34d399');
       onActionSuccess?.({ house: data.house, refreshProfile: true });
     } catch (err) {
       notify(err?.message || 'No se pudo asignar el inquilino.', 'error');
@@ -231,10 +232,10 @@ export default function HouseModal({
               <div className="stat-box-val emerald mono">{formatMoney(currentValue)}</div>
             </div>
             <div className="stat-box">
-              <div className="stat-box-label">Renta por minuto</div>
+              <div className="stat-box-label">Renta por segundo</div>
               <div className="stat-box-val gold mono">
-                {Number(houseData?.rent_per_min ?? 0) > 0
-                  ? `+${formatMoney(houseData.rent_per_min)}/min`
+                {Number(houseData?.rent_per_sec ?? Number(houseData?.rent_per_min ?? 0) / 60) > 0
+                  ? `+${formatMoney(houseData?.rent_per_sec ?? Number(houseData?.rent_per_min ?? 0) / 60, true)}/seg`
                   : 'Sin inquilino'}
               </div>
             </div>
@@ -320,7 +321,7 @@ export default function HouseModal({
                     <Users size={14} /> Inquilino Bot
                   </span>
                   {activeTenant && (
-                    <span style={{ color: '#6ee7b7' }}>+{formatMoney(activeTenant.monthly_offer)}/min</span>
+                    <span style={{ color: '#6ee7b7' }}>+{formatMoney(Number(activeTenant.rent_per_sec || Number(activeTenant.monthly_offer) / 60), true)}/seg</span>
                   )}
                 </div>
 
@@ -376,7 +377,7 @@ export default function HouseModal({
                             {bot.personality} · Presup. {formatMoney(bot.budget)}
                           </div>
                           <div style={{ fontSize: 11.5, color: '#6ee7b7', fontWeight: 700, marginTop: 2 }}>
-                            +{formatMoney(bot.monthly_offer)}/min · 😊 {bot.satisfaction}%
+                            +{formatMoney(Number(bot.rent_per_sec || Number(bot.monthly_offer) / 60), true)}/seg · 😊 {bot.satisfaction}%
                           </div>
                         </div>
                         <button
@@ -409,7 +410,7 @@ export default function HouseModal({
                         {activeTenant.personality} · 😊 {activeTenant.satisfaction}%
                       </div>
                     </div>
-                    <div className="chip emerald mono">+{formatMoney(houseData.rent_per_min)}/min</div>
+                    <div className="chip emerald mono">+{formatMoney(houseData.rent_per_sec || Number(houseData.rent_per_min || 0) / 60, true)}/seg</div>
                   </div>
                 </div>
               )}
@@ -481,3 +482,4 @@ export default function HouseModal({
     </div>
   );
 }
+

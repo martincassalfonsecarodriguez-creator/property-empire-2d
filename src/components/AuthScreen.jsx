@@ -77,13 +77,13 @@ export default function AuthScreen({ onAuthSuccess }) {
           <div className="auth-logo">🏙️</div>
           <h1 className="auth-title">Property Empire 2D</h1>
           <p className="auth-subtitle">
-            Compra, mejora y alquila propiedades en una ciudad persistente de 3,600 parcelas en tiempo real.
+            Compra, mejora y alquila propiedades en una ciudad persistente de 40,000 parcelas en tiempo real.
           </p>
         </div>
 
         <div className="auth-perks">
           <span className="chip emerald">💵 $1,000 iniciales</span>
-          <span className="chip gold">🗺️ Mapa 60×60</span>
+          <span className="chip gold">🗺️ Mapa 200×200</span>
           <span className="chip sky">⚡ Multijugador vivo</span>
         </div>
 
@@ -157,3 +157,4 @@ export default function AuthScreen({ onAuthSuccess }) {
     </div>
   );
 }
+
