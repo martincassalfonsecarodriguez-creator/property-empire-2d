@@ -1,6 +1,6 @@
-export const GRID_SIZE = 60;
-export const TOTAL_HOUSES = GRID_SIZE * GRID_SIZE; // 3,600
-export const CENTER_COORD = 30;
+export const GRID_SIZE = 200;
+export const TOTAL_HOUSES = GRID_SIZE * GRID_SIZE; // 40,000
+export const CENTER_COORD = 100;
 export const STARTING_BALANCE = 1000;
 
 export const LEVEL_INFO = {
@@ -17,7 +17,9 @@ export function calcRing(x, y) {
 
 export function calcBasePrice(x, y) {
   const ring = calcRing(x, y);
-  return Math.round(500 * Math.pow(1.15, 30 - ring) * 100) / 100;
+  const generalRows = Math.min(90, Math.max(0, 100 - ring));
+  const vipRows = Math.max(0, 100 - ring - 90);
+  return Math.round(500 * Math.pow(1.15, generalRows) * Math.pow(1.4, vipRows) * 100) / 100;
 }
 
 export function calcHouseValue(basePrice, level) {
@@ -36,19 +38,20 @@ export function houseIdFromCoords(x, y) {
 }
 
 export function getZoneInfo(ring) {
-  if (ring === 0) return { name: 'Corazón de la Ciudad', badge: '👑 Exclusiva', color: '#facc15' };
-  if (ring <= 7) return { name: 'Distrito Dorado', badge: '✨ Centro', color: '#f59e0b' };
-  if (ring <= 15) return { name: 'Midtown Comercial', badge: '🏙️ Media-Alta', color: '#a78bfa' };
-  if (ring <= 23) return { name: 'Barrio Residencial', badge: '🏡 Media', color: '#38bdf8' };
+  if (ring <= 10) return { name: 'Núcleo VIP', badge: '👑 Zona VIP', color: '#facc15' };
+  if (ring <= 30) return { name: 'Distrito Dorado', badge: '✨ Centro', color: '#f59e0b' };
+  if (ring <= 60) return { name: 'Midtown Comercial', badge: '🏙️ Media-Alta', color: '#a78bfa' };
+  if (ring <= 90) return { name: 'Barrio Residencial', badge: '🏡 Media', color: '#38bdf8' };
   return { name: 'Las Afueras', badge: '🌿 Inicial', color: '#34d399' };
 }
 
 export function formatMoney(value, compact = false) {
   const num = Number(value) || 0;
   if (compact) {
-    if (num >= 1_000_000) return `$${(num / 1_000_000).toFixed(num >= 10_000_000 ? 1 : 2)}M`;
-    if (num >= 100_000) return `$${(num / 1_000).toFixed(0)}k`;
-    if (num >= 10_000) return `$${(num / 1_000).toFixed(1)}k`;
+    if (num >= 1_000_000_000_000) return `$${(num / 1_000_000_000_000).toFixed(2)}T`;
+    if (num >= 1_000_000_000) return `$${(num / 1_000_000_000).toFixed(2)}B`;
+    if (num >= 1_000_000) return `$${(num / 1_000_000).toFixed(2)}M`;
+    if (num >= 1_000) return `$${(num / 1_000).toFixed(2)}K`;
     return `$${Math.round(num).toLocaleString('es-ES')}`;
   }
   return `$${num.toLocaleString('es-ES', {
@@ -75,3 +78,4 @@ export function getShortHashColor(str) {
   const palette = ['#38bdf8', '#a78bfa', '#34d399', '#fbbf24', '#f87171', '#f472b6', '#2dd4bf', '#60a5fa'];
   return palette[Math.abs(hash) % palette.length];
 }
+

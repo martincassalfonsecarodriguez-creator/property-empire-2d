@@ -37,7 +37,7 @@ export default function LeaderboardModal({ currentUserId, onClose }) {
               <span>Ranking Global Top 10</span>
             </div>
             <div className="modal-subtitle">
-              Patrimonio neto = saldo disponible + valor de propiedades mejoradas
+              Patrimonio neto = saldo disponible + propiedades − deuda activa
             </div>
           </div>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -78,13 +78,13 @@ export default function LeaderboardModal({ currentUserId, onClose }) {
                           {r.username} {isMe && <span style={{ color: '#34d399', fontSize: 11 }}>(tú)</span>}
                         </div>
                         <div className="lb-sub">
-                          🏠 {r.house_count} {Number(r.house_count) === 1 ? 'casa' : 'casas'} · +{formatMoney(r.rent_per_min)}/min
+                          🏠 {r.house_count} {Number(r.house_count) === 1 ? 'casa' : 'casas'} · +{formatMoney(r.rent_per_sec, true)}/seg
                         </div>
                       </div>
                     </div>
                     <div className="lb-worth">
                       <div className="lb-worth-val mono">{formatMoney(r.net_worth, true)}</div>
-                      <div className="lb-sub mono">💵 {formatMoney(r.balance, true)}</div>
+                      <div className="lb-sub mono">💵 {formatMoney(r.balance, true)} · deuda {formatMoney(r.active_debt || 0, true)}</div>
                     </div>
                   </div>
                 );
@@ -96,3 +96,4 @@ export default function LeaderboardModal({ currentUserId, onClose }) {
     </div>
   );
 }
+

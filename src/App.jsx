@@ -3,6 +3,7 @@ import {
   Home,
   Trophy,
   Mail,
+  Landmark,
   Compass,
   LogOut,
   Plus,
@@ -21,10 +22,14 @@ import HouseModal from './components/HouseModal';
 import LeaderboardModal from './components/LeaderboardModal';
 import OffersModal from './components/OffersModal';
 import OfflineEarningsModal from './components/OfflineEarningsModal';
+import BankModal from './components/BankModal';
 
 export default function App() {
   const canvasRef = useRef(null);
   const posTimerRef = useRef(null);
+  const viewportRequestRef = useRef(0);
+  const viewportBoundsRef = useRef(null);
+  const viewportTimerRef = useRef(null);
 
   const [session, setSession] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -36,10 +41,11 @@ export default function App() {
   const [selectedCoords, setSelectedCoords] = useState(null);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [showOffers, setShowOffers] = useState(false);
+  const [showBank, setShowBank] = useState(false);
   const [offlineEarnings, setOfflineEarnings] = useState(null);
   const [toasts, setToasts] = useState([]);
   const [floatingTexts, setFloatingTexts] = useState([]);
-  const [initialCamera, setInitialCamera] = useState({ x: 4, y: 30 });
+  const [initialCamera, setInitialCamera] = useState({ x: 4, y: 100 });
 
   const notify = useCallback((message, type = 'info') => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -57,15 +63,39 @@ export default function App() {
     }, 2400);
   }, []);
 
-  // Load owned houses snapshot (ultra fast even for 3,600 plots!)
+  // Load the player's owned houses; other ownership details come from the visible viewport.
   const loadWorldHouses = useCallback(async () => {
-    const { data, error } = await supabase.rpc('get_owned_houses');
+    const { data, error } = await supabase.rpc('get_my_houses');
     if (error || !Array.isArray(data)) return;
     const next = new Map();
     for (const h of data) {
       next.set(h.id, h);
     }
     setOwnedMap(next);
+  }, []);
+
+  const loadViewportHouses = useCallback(async (bounds) => {
+    viewportBoundsRef.current = bounds;
+    clearTimeout(viewportTimerRef.current);
+    viewportTimerRef.current = setTimeout(async () => {
+      const requestId = ++viewportRequestRef.current;
+      const { data, error } = await supabase.rpc('get_houses_in_bounds', {
+        p_min_x: bounds.min_x,
+        p_max_x: bounds.max_x,
+        p_min_y: bounds.min_y,
+        p_max_y: bounds.max_y,
+      });
+      if (error || !Array.isArray(data) || requestId !== viewportRequestRef.current) return;
+      setOwnedMap((previous) => {
+        const visibleIds = new Set(data.map((house) => house.id));
+        const next = new Map(previous);
+        for (const [id, house] of next) {
+          if (house.x >= bounds.min_x && house.x <= bounds.max_x && house.y >= bounds.min_y && house.y <= bounds.max_y && !visibleIds.has(id)) next.delete(id);
+        }
+        for (const house of data) next.set(house.id, house);
+        return next;
+      });
+    }, 120);
   }, []);
 
   const loadProfile = useCallback(async (uid) => {
@@ -158,19 +188,25 @@ export default function App() {
       if (active && p) {
         // Focus player's saved position or outskirts starter zone on first login
         const startX = Number(p.last_x) === 30 && Number(p.last_y) === 30 ? 4 : Number(p.last_x);
-        const startY = Number(p.last_x) === 30 && Number(p.last_y) === 30 ? 30 : Number(p.last_y);
+        const startY = Number(p.last_x) === 30 && Number(p.last_y) === 30 ? CENTER_COORD : Number(p.last_y);
         setInitialCamera({ x: startX, y: startY });
         setTimeout(() => {
           canvasRef.current?.focusPlot(startX, startY, 0.92);
+          loadViewportHouses({
+            min_x: Math.max(0, startX - 20),
+            max_x: Math.min(199, startX + 20),
+            min_y: Math.max(0, startY - 20),
+            max_y: Math.min(199, startY + 20),
+          });
         }, 120);
         await collectRent(true);
       }
     })();
 
-    // Periodic rent accrual every 20 seconds while playing
+    // Settle rent every second; the server uses exact elapsed seconds.
     const rentInterval = setInterval(() => {
       collectRent(false);
-    }, 20000);
+    }, 1000);
 
     // Realtime subscriptions for live multiplayer sync
     const channel = supabase
@@ -180,6 +216,7 @@ export default function App() {
         { event: '*', schema: 'public', table: 'houses' },
         () => {
           loadWorldHouses();
+          if (viewportBoundsRef.current) loadViewportHouses(viewportBoundsRef.current);
         }
       )
       .on(
@@ -214,7 +251,7 @@ export default function App() {
       clearInterval(rentInterval);
       supabase.removeChannel(channel);
     };
-  }, [session?.user?.id, loadProfile, loadWorldHouses, loadOffers, collectRent, notify]);
+  }, [session?.user?.id, loadProfile, loadWorldHouses, loadViewportHouses, loadOffers, collectRent, notify]);
 
   // Derived player stats
   const myHouses = useMemo(() => {
@@ -227,8 +264,8 @@ export default function App() {
     return arr.sort((a, b) => Number(b.current_value) - Number(a.current_value));
   }, [ownedMap, session?.user?.id]);
 
-  const totalRentPerMin = useMemo(
-    () => myHouses.reduce((sum, h) => sum + Number(h.rent_per_min || 0), 0),
+  const totalRentPerSec = useMemo(
+    () => myHouses.reduce((sum, h) => sum + Number(h.rent_per_sec || Number(h.rent_per_min || 0) / 60), 0),
     [myHouses]
   );
 
@@ -263,7 +300,7 @@ export default function App() {
       return;
     }
     // Find nearest affordable outskirts plot
-    canvasRef.current?.focusPlot(2, 30, 1.0);
+    canvasRef.current?.focusPlot(2, CENTER_COORD, 1.0);
     notify('Las casas de las afueras cuestan desde $500. ¡Toca una verde para comprar!', 'info');
   };
 
@@ -319,6 +356,7 @@ export default function App() {
         selectedCoords={selectedCoords}
         onSelectHouse={(x, y) => setSelectedCoords({ x, y })}
         onCameraChange={handleCameraChange}
+        onViewportChange={loadViewportHouses}
         initialCenter={initialCamera}
         floatingTexts={floatingTexts}
         interactive={Boolean(session)}
@@ -355,8 +393,8 @@ export default function App() {
                 </div>
                 <div className="hud-divider" />
                 <div className="hud-stat">
-                  <span className="hud-stat-label">Renta/min</span>
-                  <span className="hud-stat-value rate mono">+{formatMoney(totalRentPerMin)}</span>
+                  <span className="hud-stat-label">Renta/seg</span>
+                  <span className="hud-stat-value rate mono">+{formatMoney(totalRentPerSec, true)}</span>
                 </div>
                 <div className="hud-divider" />
                 <div className="hud-stat">
@@ -370,7 +408,7 @@ export default function App() {
               <div className="hud-pill" style={{ padding: '7px 11px', gap: 6 }} title="Conectado en tiempo real">
                 <span className="conn-dot" />
                 <span style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)' }}>
-                  {ownedMap.size}/{TOTAL_HOUSES}
+                  {TOTAL_HOUSES.toLocaleString('es-ES')} parcelas
                 </span>
               </div>
               <button
@@ -409,7 +447,7 @@ export default function App() {
             </div>
             <div className="legend-item">
               <span className="legend-swatch" style={{ background: '#facc15' }} />
-              <span>Centro (30,30) · Lujo</span>
+              <span>Centro VIP (100,100)</span>
             </div>
           </div>
 
@@ -420,7 +458,7 @@ export default function App() {
               <span>Ir a mi casa</span>
             </button>
 
-            <button type="button" className="dock-btn" onClick={handleGoCenter} title="Ir al centro (30, 30)">
+            <button type="button" className="dock-btn" onClick={handleGoCenter} title="Ir al centro (100, 100)">
               <Compass size={16} />
               <span className="dock-label-desktop">Centro</span>
             </button>
@@ -434,6 +472,11 @@ export default function App() {
               <Mail size={16} />
               <span className="dock-label-desktop">Ofertas</span>
               {pendingOffersCount > 0 && <span className="dock-badge">{pendingOffersCount}</span>}
+            </button>
+
+            <button type="button" className="dock-btn" onClick={() => setShowBank(true)}>
+              <Landmark size={16} />
+              <span className="dock-label-desktop">Banco</span>
             </button>
 
             <div className="zoom-stack">
@@ -490,6 +533,15 @@ export default function App() {
             />
           )}
 
+          {showBank && (
+            <BankModal
+              profile={profile}
+              onClose={() => setShowBank(false)}
+              onActionSuccess={handleActionSuccess}
+              notify={notify}
+            />
+          )}
+
           {offlineEarnings && (
             <OfflineEarningsModal
               earnings={offlineEarnings}
@@ -510,3 +562,4 @@ export default function App() {
     </div>
   );
 }
+

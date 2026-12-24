@@ -11,7 +11,7 @@ import {
 // Exact world geometry (20x20 blocks of 3x3 plots separated by paved avenues)
 const PLOT_SIZE = 72;
 const LOT_GAP = 4;
-const BLOCK_COUNT = 3;
+const BLOCK_COUNT = 4;
 const ROAD_WIDTH = 22;
 const OUTER_MARGIN = 64;
 const PLOT_STEP = PLOT_SIZE + LOT_GAP;
@@ -54,11 +54,10 @@ export function worldToPlot(wx, wy) {
 }
 
 function zoneGroundColor(ring) {
-  if (ring === 0) return '#584c27';
-  if (ring <= 4) return '#3b493f';
-  if (ring <= 10) return '#2f5243';
-  if (ring <= 18) return '#295a45';
-  if (ring <= 24) return '#265c41';
+  if (ring <= 10) return '#514126';
+  if (ring <= 30) return '#3b493f';
+  if (ring <= 60) return '#2f5243';
+  if (ring <= 90) return '#295a45';
   return '#22593b';
 }
 
@@ -299,6 +298,7 @@ const CityCanvas = forwardRef(function CityCanvas(
     selectedCoords,
     onSelectHouse,
     onCameraChange,
+    onViewportChange,
     initialCenter,
     floatingTexts,
     interactive = true,
@@ -318,6 +318,7 @@ const CityCanvas = forwardRef(function CityCanvas(
     selectedCoords,
     onSelectHouse,
     onCameraChange,
+    onViewportChange,
     floatingTexts,
     interactive,
   });
@@ -329,10 +330,11 @@ const CityCanvas = forwardRef(function CityCanvas(
       selectedCoords,
       onSelectHouse,
       onCameraChange,
+      onViewportChange,
       floatingTexts,
       interactive,
     };
-  }, [ownedMap, currentUserId, balance, selectedCoords, onSelectHouse, onCameraChange, floatingTexts, interactive]);
+  }, [ownedMap, currentUserId, balance, selectedCoords, onSelectHouse, onCameraChange, onViewportChange, floatingTexts, interactive]);
 
   // Camera state (world center coords + zoom)
   const centerWorld = plotToWorld(initialCenter?.x ?? CENTER_COORD, initialCenter?.y ?? CENTER_COORD);
@@ -386,8 +388,8 @@ const CityCanvas = forwardRef(function CityCanvas(
     getCameraPlot() {
       const p = worldToPlot(camRef.current.x, camRef.current.y);
       if (p) return p;
-      const approxX = Math.max(0, Math.min(59, Math.round((camRef.current.x / WORLD_SIZE) * 59)));
-      const approxY = Math.max(0, Math.min(59, Math.round((camRef.current.y / WORLD_SIZE) * 59)));
+      const approxX = Math.max(0, Math.min(GRID_SIZE - 1, Math.round((camRef.current.x / WORLD_SIZE) * (GRID_SIZE - 1))));
+      const approxY = Math.max(0, Math.min(GRID_SIZE - 1, Math.round((camRef.current.y / WORLD_SIZE) * (GRID_SIZE - 1))));
       return { x: approxX, y: approxY };
     },
   }));
@@ -401,6 +403,8 @@ const CityCanvas = forwardRef(function CityCanvas(
     let rafId = 0;
     let lastTs = performance.now();
     let minimapTick = 0;
+    let viewportTick = 0;
+    let previousBounds = '';
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const resize = () => {
@@ -462,6 +466,22 @@ const CityCanvas = forwardRef(function CityCanvas(
       const worldTop = cam.y - halfH;
       const worldRight = cam.x + halfW;
       const worldBottom = cam.y + halfH;
+
+      viewportTick += 1;
+      if (viewportTick % 12 === 0 && st.onViewportChange) {
+        const toGrid = (value) => Math.max(0, Math.min(GRID_SIZE - 1, Math.floor(((value - OUTER_MARGIN) / (WORLD_SIZE - OUTER_MARGIN * 2)) * GRID_SIZE)));
+        const bounds = {
+          min_x: Math.max(0, toGrid(worldLeft) - 3),
+          max_x: Math.min(GRID_SIZE - 1, toGrid(worldRight) + 3),
+          min_y: Math.max(0, toGrid(worldTop) - 3),
+          max_y: Math.min(GRID_SIZE - 1, toGrid(worldBottom) + 3),
+        };
+        const boundsKey = `${bounds.min_x}:${bounds.max_x}:${bounds.min_y}:${bounds.max_y}`;
+        if (boundsKey !== previousBounds) {
+          previousBounds = boundsKey;
+          st.onViewportChange(bounds);
+        }
+      }
 
       // Clear background
       ctx.save();
@@ -827,8 +847,8 @@ const CityCanvas = forwardRef(function CityCanvas(
         }
       } else {
         const p = worldToPlot(camRef.current.x, camRef.current.y) || {
-          x: Math.max(0, Math.min(59, Math.round((camRef.current.x / WORLD_SIZE) * 59))),
-          y: Math.max(0, Math.min(59, Math.round((camRef.current.y / WORLD_SIZE) * 59))),
+          x: Math.max(0, Math.min(GRID_SIZE - 1, Math.round((camRef.current.x / WORLD_SIZE) * (GRID_SIZE - 1)))),
+          y: Math.max(0, Math.min(GRID_SIZE - 1, Math.round((camRef.current.y / WORLD_SIZE) * (GRID_SIZE - 1)))),
         };
         stateRef.current.onCameraChange?.(p.x, p.y);
       }
@@ -884,7 +904,7 @@ const CityCanvas = forwardRef(function CityCanvas(
       {interactive && (
         <div className="minimap-wrap" onClick={handleMinimapClick} title="Toca para viajar rápido">
           <canvas ref={minimapRef} width={120} height={120} className="minimap-canvas" />
-          <span className="minimap-label">60×60</span>
+          <span className="minimap-label">200×200 · VIP</span>
         </div>
       )}
     </>
@@ -930,3 +950,4 @@ function drawMinimap(canvas, cam, viewW, viewH, ownedMap, myId) {
 }
 
 export default CityCanvas;
+
