@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { X, ArrowUpCircle, Users, Handshake, RefreshCw, UserMinus, ShoppingBag } from 'lucide-react';
+import { X, ArrowUpCircle, Users, RefreshCw, UserMinus, ShoppingBag } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import {
   LEVEL_INFO,
@@ -37,13 +37,9 @@ export default function HouseModal({
   const [activeTenant, setActiveTenant] = useState(null);
   const [candidates, setCandidates] = useState([]);
   const [loadingTenants, setLoadingTenants] = useState(false);
-  const [offerAmount, setOfferAmount] = useState(() => String(Math.round(currentValue * 1.1)));
-  const [offerMessage, setOfferMessage] = useState('');
 
-  // Keep default offer synced when switching house
+  // Reset tenant details when switching house
   useEffect(() => {
-    setOfferAmount(String(Math.round(currentValue * 1.1)));
-    setOfferMessage('');
     setCandidates([]);
     setActiveTenant(null);
   }, [houseId, currentValue]);
@@ -154,35 +150,6 @@ export default function HouseModal({
       onActionSuccess?.({ balance: data.new_balance, house: data.house });
     } catch (err) {
       notify(err?.message || 'Error al desalojar inquilino.', 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSendOffer = async (e) => {
-    e.preventDefault();
-    const numeric = Number(offerAmount);
-    if (!Number.isFinite(numeric) || numeric <= 0) {
-      notify('Ingresa un monto válido mayor a $0.', 'error');
-      return;
-    }
-    if (numeric > balance) {
-      notify(`No tienes saldo suficiente. Tu saldo actual es ${formatMoney(balance)}.`, 'error');
-      return;
-    }
-    setBusy(true);
-    try {
-      const { error } = await supabase.rpc('make_offer', {
-        p_house_id: houseId,
-        p_amount: numeric,
-        p_message: offerMessage.trim() || null,
-      });
-      if (error) throw error;
-      notify(`Oferta de ${formatMoney(numeric)} enviada a ${houseData.owner_username}.`, 'success');
-      onActionSuccess?.({ refreshOffers: true });
-      onClose();
-    } catch (err) {
-      notify(err?.message || 'No se pudo enviar la oferta.', 'error');
     } finally {
       setBusy(false);
     }
@@ -415,66 +382,7 @@ export default function HouseModal({
                 </div>
               )}
 
-              <form className="section-box" onSubmit={handleSendOffer}>
-                <div className="section-title">
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                    <Handshake size={14} /> Hacer oferta de compra
-                  </span>
-                  <span className="mono">{formatMoney(balance)} disp.</span>
-                </div>
-
-                <div className="field">
-                  <label htmlFor="offer-amount">Tu oferta ($)</label>
-                  <input
-                    id="offer-amount"
-                    type="number"
-                    min="1"
-                    step="1"
-                    className="input mono"
-                    value={offerAmount}
-                    onChange={(e) => setOfferAmount(e.target.value)}
-                    required
-                  />
-                </div>
-
-                <div className="preset-row">
-                  <button type="button" className="preset-chip" onClick={() => setOfferAmount(String(Math.round(currentValue)))}>
-                    Valor ({formatMoney(currentValue, true)})
-                  </button>
-                  <button type="button" className="preset-chip" onClick={() => setOfferAmount(String(Math.round(currentValue * 1.15)))}>
-                    +15%
-                  </button>
-                  <button type="button" className="preset-chip" onClick={() => setOfferAmount(String(Math.round(currentValue * 1.3)))}>
-                    +30%
-                  </button>
-                </div>
-
-                <div className="field">
-                  <label htmlFor="offer-msg">Mensaje opcional</label>
-                  <input
-                    id="offer-msg"
-                    type="text"
-                    className="input"
-                    placeholder="Ej: ¡Me encanta tu ubicación!"
-                    maxLength={140}
-                    value={offerMessage}
-                    onChange={(e) => setOfferMessage(e.target.value)}
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="btn btn-gold"
-                  disabled={busy || Number(offerAmount) > balance || Number(offerAmount) <= 0}
-                >
-                  <Handshake size={17} />
-                  {busy
-                    ? 'Enviando oferta...'
-                    : Number(offerAmount) > balance
-                    ? 'Saldo insuficiente'
-                    : `Enviar oferta de ${formatMoney(Number(offerAmount) || 0)}`}
-                </button>
-              </form>
+              <p className="empty-state">Esta propiedad pertenece a otro jugador y no se puede transferir.</p>
             </>
           )}
         </div>
