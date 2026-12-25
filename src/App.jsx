@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Home,
   Trophy,
-  Mail,
   Landmark,
   Compass,
   LogOut,
@@ -20,9 +19,9 @@ import CityCanvas from './components/CityCanvas';
 import AuthScreen from './components/AuthScreen';
 import HouseModal from './components/HouseModal';
 import LeaderboardModal from './components/LeaderboardModal';
-import OffersModal from './components/OffersModal';
 import OfflineEarningsModal from './components/OfflineEarningsModal';
 import BankModal from './components/BankModal';
+import RewardedAdButton from './components/RewardedAdButton';
 
 export default function App() {
   const canvasRef = useRef(null);
@@ -35,12 +34,9 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [profile, setProfile] = useState(null);
   const [ownedMap, setOwnedMap] = useState(() => new Map());
-  const [incomingOffers, setIncomingOffers] = useState([]);
-  const [outgoingOffers, setOutgoingOffers] = useState([]);
 
   const [selectedCoords, setSelectedCoords] = useState(null);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
-  const [showOffers, setShowOffers] = useState(false);
   const [showBank, setShowBank] = useState(false);
   const [offlineEarnings, setOfflineEarnings] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -111,26 +107,6 @@ export default function App() {
     return null;
   }, []);
 
-  const loadOffers = useCallback(async (uid) => {
-    if (!uid) return;
-    const [inc, out] = await Promise.all([
-      supabase
-        .from('offers')
-        .select('*, house:houses(id, x, y, level, current_value), buyer:profiles!offers_buyer_id_fkey(id, username, avatar_color)')
-        .eq('seller_id', uid)
-        .order('created_at', { ascending: false })
-        .limit(30),
-      supabase
-        .from('offers')
-        .select('*, house:houses(id, x, y, level, current_value), seller:profiles!offers_seller_id_fkey(id, username, avatar_color)')
-        .eq('buyer_id', uid)
-        .order('created_at', { ascending: false })
-        .limit(30),
-    ]);
-    if (!inc.error && inc.data) setIncomingOffers(inc.data);
-    if (!out.error && out.data) setOutgoingOffers(out.data);
-  }, []);
-
   const collectRent = useCallback(async (showModalIfBig = false) => {
     const { data, error } = await supabase.rpc('collect_rent');
     if (error || !data) return;
@@ -176,15 +152,13 @@ export default function App() {
     const uid = session?.user?.id;
     if (!uid) {
       setProfile(null);
-      setIncomingOffers([]);
-      setOutgoingOffers([]);
       return;
     }
 
     let active = true;
     (async () => {
       const p = await loadProfile(uid);
-      await Promise.all([loadWorldHouses(), loadOffers(uid)]);
+      await loadWorldHouses();
       if (active && p) {
         // Focus player's saved position or outskirts starter zone on first login
         const startX = Number(p.last_x) === 30 && Number(p.last_y) === 30 ? 4 : Number(p.last_x);
@@ -221,24 +195,6 @@ export default function App() {
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'offers' },
-        (payload) => {
-          const rec = payload.new || payload.old;
-          if (!rec) return;
-          if (rec.seller_id === uid || rec.buyer_id === uid) {
-            loadOffers(uid);
-            loadProfile(uid);
-            loadWorldHouses();
-            if (payload.eventType === 'INSERT' && rec.seller_id === uid) {
-              notify(`¡Nueva oferta recibida de ${formatMoney(rec.amount)}!`, 'gold');
-            } else if (payload.eventType === 'UPDATE' && rec.status === 'accepted' && rec.buyer_id === uid) {
-              notify(`¡Tu oferta de ${formatMoney(rec.amount)} fue aceptada!`, 'success');
-            }
-          }
-        }
-      )
-      .on(
-        'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${uid}` },
         (payload) => {
           if (payload.new) setProfile(payload.new);
@@ -251,7 +207,7 @@ export default function App() {
       clearInterval(rentInterval);
       supabase.removeChannel(channel);
     };
-  }, [session?.user?.id, loadProfile, loadWorldHouses, loadViewportHouses, loadOffers, collectRent, notify]);
+  }, [session?.user?.id, loadProfile, loadWorldHouses, loadViewportHouses, collectRent, notify]);
 
   // Derived player stats
   const myHouses = useMemo(() => {
@@ -267,11 +223,6 @@ export default function App() {
   const totalRentPerSec = useMemo(
     () => myHouses.reduce((sum, h) => sum + Number(h.rent_per_sec || Number(h.rent_per_min || 0) / 60), 0),
     [myHouses]
-  );
-
-  const pendingOffersCount = useMemo(
-    () => incomingOffers.filter((o) => o.status === 'pending').length,
-    [incomingOffers]
   );
 
   const selectedHouseData = useMemo(() => {
@@ -309,7 +260,7 @@ export default function App() {
   };
 
   const handleActionSuccess = useCallback(
-    async ({ balance, refreshAll, refreshProfile, refreshOffers } = {}) => {
+    async ({ balance, refreshAll, refreshProfile } = {}) => {
       if (balance !== undefined) {
         setProfile((prev) => (prev ? { ...prev, balance } : prev));
       }
@@ -317,18 +268,14 @@ export default function App() {
       if ((refreshProfile || refreshAll) && session?.user?.id) {
         await loadProfile(session.user.id);
       }
-      if ((refreshOffers || refreshAll) && session?.user?.id) {
-        await loadOffers(session.user.id);
-      }
     },
-    [loadWorldHouses, loadProfile, loadOffers, session?.user?.id]
+    [loadWorldHouses, loadProfile, session?.user?.id]
   );
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
     setSelectedCoords(null);
     setShowLeaderboard(false);
-    setShowOffers(false);
   };
 
   if (!isSupabaseConfigured) {
@@ -468,11 +415,7 @@ export default function App() {
               <span className="dock-label-desktop">Ranking</span>
             </button>
 
-            <button type="button" className="dock-btn" onClick={() => setShowOffers(true)}>
-              <Mail size={16} />
-              <span className="dock-label-desktop">Ofertas</span>
-              {pendingOffersCount > 0 && <span className="dock-badge">{pendingOffersCount}</span>}
-            </button>
+            <RewardedAdButton notify={notify} onReward={(balance) => setProfile((prev) => prev ? { ...prev, balance } : prev)} />
 
             <button type="button" className="dock-btn" onClick={() => setShowBank(true)}>
               <Landmark size={16} />
@@ -516,20 +459,6 @@ export default function App() {
             <LeaderboardModal
               currentUserId={session.user.id}
               onClose={() => setShowLeaderboard(false)}
-            />
-          )}
-
-          {showOffers && (
-            <OffersModal
-              incomingOffers={incomingOffers}
-              outgoingOffers={outgoingOffers}
-              onClose={() => setShowOffers(false)}
-              onRefresh={handleActionSuccess}
-              onJumpToHouse={(x, y) => {
-                canvasRef.current?.focusPlot(x, y, 1.05);
-                setSelectedCoords({ x, y });
-              }}
-              notify={notify}
             />
           )}
 
